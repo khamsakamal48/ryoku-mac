@@ -1,0 +1,18 @@
+# mise's official ARM build. Arch packages mise, Arch Linux ARM does not, and Ryoku's
+# "Developer toolchain" menu option asks for it.
+pkgname=mise
+pkgver=2026.12.20
+pkgrel=1
+pkgdesc="Development tool, environment variable and task manager (official ARM build)"
+arch=('aarch64')
+url="https://github.com/jdx/mise"
+license=('MIT')
+depends=('glibc' 'gcc-libs')
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/mise-v$pkgver-linux-arm64.tar.zst")
+sha256sums=('ae24a101180e0133f4949d448ac24db218cc53302f4bcead82236c98be13c9f4')
+package() {
+  install -Dm755 mise/bin/mise "$pkgdir/usr/bin/mise"
+  install -Dm644 mise/LICENSE "$pkgdir/usr/share/licenses/mise/LICENSE"
+  [ ! -d mise/man ] || install -Dm644 -t "$pkgdir/usr/share/man/man1" mise/man/man1/*.1
+}

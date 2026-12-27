@@ -28,5 +28,6 @@ c "Hyprland starts and prints its version" 'Hyprland --version | head -3 | grep 
 c "Hyprland config parses"       'set -o pipefail; test -d ~/.config/hypr && timeout 90 Hyprland --verify-config --config ~/ryoku-mac/scripts/verify-hyprland.lua 2>&1 | tee /tmp/hc && grep -q "config ok" /tmp/hc && ! grep -E "failed to load" /tmp/hc'
 c "Ryoku's own final check passed" 'grep -q "all checks passed" ~/.local/state/ryoku/shell-install.log'
 c "login session file present"   'ls /usr/share/wayland-sessions/ | grep -i -E "ryoku|hypr"'
+c "Developer toolchain option installs" 'sudo pacman -S --needed --noconfirm go nodejs npm python python-pip python-pipx mise && mise --version && pacman -Dk'
 c "second run is safe"           'cd ryoku-mac && RYOKU_MAC_RELEASE_URL=file:///release ./install.sh --yes > /tmp/second.log 2>&1 || { tail -5 /tmp/second.log; false; }'
 echo "RESULT: $([ $fail = 0 ] && echo PASS || echo FAIL)   (container $N left for inspection)"; exit $fail

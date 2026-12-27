@@ -50,4 +50,6 @@ You need about 25 GB free on Linux. The install downloads roughly 2.5 GB.
 
 `scripts/` builds Ryoku's release source (pinned in `versions.env`) for ARM, using cross-compilers and an emulated Arch Linux ARM container. Changes to the source are the patch files in `patches/` and `packages/`. `scripts/test-install.sh` is the install test. `SHA256SUMS` lists every file in the release, and the installer refuses anything that does not match.
 
+`mise` is not built here: it is the project's own ARM release, repackaged by `packages/mise/PKGBUILD`.
+
 Sources: [Ryoku](https://github.com/Ryoku-dev/ryoku) (GPL-3.0-or-later), [ryomanager](https://github.com/Ryoku-dev/ryomanager) (GPL-3.0), [ryotunes](https://github.com/Ryoku-dev/ryotunes) (GPL-3.0), [ryoport](https://github.com/Ryoku-dev/ryoport) (GPL-3.0), [skwd-paper](https://github.com/liixini/skwd-wall) (GPL-3.0-or-later). Each package keeps its own license.

@@ -43,9 +43,10 @@ for p in xorg-xwayland-aurora iwd-aurora; do
     if pacman -Si "aurora/$p" >/dev/null 2>&1; then sudo pacman -S --needed --noconfirm "aurora/$p"; fi
 done
 mkdir -p "$CACHE/pkgs"; cd "$CACHE/pkgs"
-if ! sha256sum --quiet -c "$HERE/SHA256SUMS" >/dev/null 2>&1; then
-    awk '{print $2}' "$HERE/SHA256SUMS" | xargs -P 4 -I{} curl -fsSL --retry 3 -o {} "$BASE/{}"
-fi
+# Fetch only what is missing or changed.
+while read -r sum file; do
+    echo "$sum  $file" | sha256sum --status -c 2>/dev/null || echo "$file"
+done < "$HERE/SHA256SUMS" | xargs -r -P 4 -I{} curl -fsSL --retry 3 -o {} "$BASE/{}"
 # The checksums come from this git checkout, so a changed download is refused.
 sha256sum --quiet -c "$HERE/SHA256SUMS" || die "a download does not match its checksum; re-run to retry"
 
