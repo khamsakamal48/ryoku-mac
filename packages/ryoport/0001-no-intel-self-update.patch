@@ -1,0 +1,21 @@
+On ARM, never offer upstream's x86_64 package as a self-update.
+--- a/internal/update/update.go
++++ b/internal/update/update.go
+@@ -14,6 +14,7 @@
+ 	"os/exec"
+ 	"path/filepath"
+ 	"regexp"
++	"runtime"
+ 	"strconv"
+ 	"strings"
+ 	"syscall"
+@@ -128,6 +129,9 @@
+ 		out, queryErr := runner.Output(ctx, "/usr/bin/pacman", "-Qoq", exe)
+ 		cancel()
+ 		if queryErr == nil && strings.TrimSpace(string(out)) == "ryoport" {
++			if runtime.GOARCH != "amd64" { // upstream only publishes x86_64 packages
++				return InstallDistro, "ryoku-mac"
++			}
+ 			return InstallPacman, "pacman"
+ 		}
+ 	}

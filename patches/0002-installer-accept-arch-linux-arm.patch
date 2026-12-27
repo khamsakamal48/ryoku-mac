@@ -1,0 +1,13 @@
+diff --git a/ryoku-shell-installer/main.go b/ryoku-shell-installer/main.go
+index f024d7f..5ee563c 100644
+--- a/ryoku-shell-installer/main.go
++++ b/ryoku-shell-installer/main.go
+@@ -1341,7 +1341,7 @@ func main() {
+ 	if d == nil {
+ 		die(i18n.T("unsupported distribution: Ryoku installs on Arch-based, Debian-based, Void and Fedora systems"))
+ 	}
+-	if out("uname", "-m") != "x86_64" {
++	if m := out("uname", "-m"); m != "x86_64" && !(m == "aarch64" && d.id == "arch") {
+ 		die(i18n.T("Ryoku ships x86_64 builds only"))
+ 	}
+ 	if d.id == "fedora" {

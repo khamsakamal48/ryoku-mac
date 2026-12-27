@@ -1,0 +1,28 @@
+diff --git a/system/packages/base.packages b/system/packages/base.packages
+index bdc82b2..2ab96a5 100644
+--- a/system/packages/base.packages
++++ b/system/packages/base.packages
+@@ -176,7 +176,6 @@ nautilus-python
+ # acceleration; the optional GPU-passthrough stack (Looking Glass) installs on
+ # demand from Ryoku Settings.
+ qemu-desktop
+-edk2-ovmf
+ virglrenderer
+ 
+ # Gaming (Bazzite-style stack): gamescope is a nested micro-compositor that runs
+@@ -188,7 +187,6 @@ virglrenderer
+ # variants for 32-bit titles ride the opt-in multilib set.
+ gamescope
+ gamemode
+-mangohud
+ 
+ # Game controllers. Most of the work is already in the kernel and needs nothing
+ # here: hid_playstation and hid_sony cover DualSense and DualShock, hid_nintendo
+@@ -220,7 +218,6 @@ game-devices-udev
+ # patchram blobs (linux-firmware-broadcom ships 118 files and zero .hcd), and
+ # without the matching .hcd a BCM20702/BCM43142 dongle enumerates and then never
+ # comes up: "Patch brcm/BCM20702A1-....hcd not found".
+-broadcom-bt-firmware
+ 
+ # Shell + CLI. The installer keeps exactly one shell stack; Fish is recommended.
+ # Bash itself remains on every system, while blesh is installed only for a Bash

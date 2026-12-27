@@ -1,0 +1,2 @@
+FROM ryoku-arm-full
+RUN pacman -S --noconfirm --needed mpv libvorbis libogg vulkan-headers libxcursor libxfixes libxkbcommon-x11

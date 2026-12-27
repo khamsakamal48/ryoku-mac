@@ -1,0 +1,4 @@
+FROM ryoku-arm-base
+RUN pacman -Sy --noconfirm --needed qt6-base qt6-declarative qt6-multimedia qt6-quick3d qt6-shadertools qt6-imageformats wayland wayland-protocols ffmpeg libxkbcommon libxkbcommon-x11 libdrm pipewire libsecret libpulse gtk3 gtk-layer-shell webkit2gtk-4.1 vulkan-headers libx11 libxcb libxcursor libxfixes mesa libffi python file jq
+RUN pacman -S --noconfirm --needed hyprland quickshell
+RUN pacman -S --noconfirm --needed rust clang shaderc alsa-lib dav1d freetype2 libva libyuv vulkan-icd-loader libglvnd nasm

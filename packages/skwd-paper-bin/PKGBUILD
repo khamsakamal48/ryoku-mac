@@ -1,0 +1,36 @@
+# skwd-paper compiled for ARM. Upstream only ships an Intel build. Keeps Ryoku's package
+# name so ryoku-desktop's dependency resolves; uses the system FFmpeg, not a private copy.
+# SKWD_SRC: unpacked skwd-suite source release (vendored, builds offline), with
+# 0001-c-char-on-arm.patch applied from its top folder.
+pkgname=skwd-paper-bin
+pkgver=1.0.0_beta.29
+pkgrel=1
+pkgdesc="skwd-paper: still, video and Wallpaper Engine wallpaper renderers (built for ARM)"
+arch=('aarch64')
+url="https://github.com/liixini/skwd-wall"
+license=('GPL-3.0-or-later')
+depends=('alsa-lib' 'ffmpeg' 'freetype2' 'gcc-libs' 'libdrm' 'libglvnd' 'libpulse' 'libva'
+         'libxkbcommon' 'shaderc' 'vulkan-icd-loader' 'wayland' 'zlib')
+makedepends=('cargo' 'clang' 'pkgconf')
+provides=('skwd-paper')
+conflicts=('skwd-paper')
+options=('!debug' '!lto')
+
+# SKWD_BIN: folder with binaries already cross-built by scripts/build-skwd.sh (optional).
+build() {
+  [ -z "${SKWD_BIN:-}" ] || return 0
+  cd "${SKWD_SRC:?}"
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
+  cargo build --frozen --release --manifest-path skwd-paper/Cargo.toml \
+    -p skwd-paper -p skwd-wall-vk -p skwd-wall-still
+}
+
+package() {
+  local t="${SKWD_BIN:-${CARGO_TARGET_DIR:-$srcdir/target}/release}" l="$pkgdir/usr/share/licenses/skwd-paper"
+  install -Dm755 "$t/skwd-paper" "$pkgdir/usr/bin/skwd-paper-v2"
+  install -Dm755 -t "$pkgdir/usr/bin" "$t/skwd-wall-still" "$t/skwd-wall-vk"
+  cd "$SKWD_SRC"
+  install -Dm644 skwd-paper/LICENSE "$l/LICENSE"
+  install -Dm644 vendor/ffmpeg-sys-the-third-*/LICENSE "$l/third-party/ffmpeg-sys-the-third-LICENSE"
+  install -Dm644 skwd-paper/crates/paper-shaders/src/effects/resources/studio/THREE-LICENSE "$l/third-party/three-js-LICENSE"
+}
