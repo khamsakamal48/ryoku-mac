@@ -14,7 +14,7 @@ gpg --status-fd 1 --verify "$t/$f.sig" "$t/$f" 2>/dev/null | grep -q "^\[GNUPG:\
 docker import "$t/$f" alarm >/dev/null
 rm -rf "$t"
 mkdir -p ci
-docker run -d --name "$N" --tmpfs /run:exec --tmpfs /sys/class/drm -v "$HERE:/repo:ro" -v "$PWD/ci:/ci" alarm sleep infinity >/dev/null
+docker run -d --init --name "$N" --tmpfs /run:exec --tmpfs /sys/class/drm -v "$HERE:/repo:ro" -v "$PWD/ci:/ci" alarm sleep infinity >/dev/null
 docker exec "$N" bash -c '
   set -e
   sed -i "s/^#\?DisableSandbox.*/DisableSandbox/; s/^CheckSpace/#CheckSpace/; s/^#\?ParallelDownloads.*/ParallelDownloads = 10/" /etc/pacman.conf

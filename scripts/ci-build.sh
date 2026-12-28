@@ -130,6 +130,7 @@ build() {
 
 finish() {
   local out=$1 inputs=$2 t
+  mkdir -p "$out" "$W/logs"; chown builder: "$out" "$W/logs"
   mkdir -p /run/systemd/system   # Ryoku's tests expect a systemd machine
   cd "$SRC"
   for t in monitor-persist screen-recorder sddm-greeter-card; do
@@ -139,7 +140,8 @@ finish() {
   # Tests Ryoku's curl | bash script, which downloads an x86_64 program. install.sh here replaces it.
   local x86_only='^TestBootstrapDryRunDoesNotInstallMissingTools$'
   for t in ryoku/cli:./internal/updater/ ryoku/cli:./internal/doctor/ ryoku/cli:./internal/apprelease/ ryoku-shell-installer:./...; do
-    (cd "${t%%:*}" && as_builder go test -skip "$x86_only" "${t#*:}") > "$W/logs/go.log" 2>&1 || { tail -40 "$W/logs/go.log"; die "go test $t failed"; }
+    (cd "${t%%:*}" && as_builder go test -skip "$x86_only" "${t#*:}") > "$W/logs/go.log" 2>&1 \
+      || { grep -E -A3 '^ *--- FAIL|_test\.go:[0-9]+:|^panic' "$W/logs/go.log" | head -60 || true; tail -5 "$W/logs/go.log"; die "go test $t failed"; }
     echo "OK   go test $t"
   done
   # ryoport's update tests only pass as a prerelease build, so upstream packages with --nocheck too.

@@ -61,10 +61,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: docker exec -e GITHUB_TOKEN build /repo/scripts/ci-build.sh prepare "$TAG" "$NUMBER"
-      - name: Build packages
-        run: docker exec build bash -c 'set -o pipefail; /repo/scripts/ci-build.sh list | xargs -P 2 -n 1 /repo/scripts/ci-build.sh build /build/out'
       - name: Test the patched source
         run: docker exec build /repo/scripts/ci-build.sh finish /build/out "$INPUTS"
+      - name: Build packages
+        run: docker exec build bash -c 'set -o pipefail; /repo/scripts/ci-build.sh list | xargs -P 2 -n 1 /repo/scripts/ci-build.sh build /build/out'
       # One tar file, because artifacts cannot hold file names with ':'.
       - run: docker exec build tar cf /ci/packages.tar -C /build/out .
       - name: Keep the build logs
