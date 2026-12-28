@@ -13,8 +13,8 @@ a64d9f438ff147e2b94c43984669e07d0524e240a7b373c32f9ee729f809a388  ryoku-1.2.1.0-
 3f7ed8618cb36ff6110928524102fd1f51e26308597294ddecda5b885678aecc  ryoku-blobs-1.2.1.0-1-aarch64.pkg.tar.xz
 8a68e262e64bb709b6c20433017a312ebe8b98c0d8f329e3396661944b646b8d  ryoku-cursor-material-1.0.0-7-any.pkg.tar.zst
 e3fa9279d17d68f80251665135814d5ef26eef498f822a3804760e1893810e7a  ryoku-cursors-2.0.7-3-any.pkg.tar.zst
-0bc8e2af1e193002e639207629fad4a9aadfa8c315b9e26dd4924533edb07067  ryoku-desktop-1.2.1.0-5-aarch64.pkg.tar.xz
-36a27ffc29c1203b1da44f2cade903d202345311ed3d57aada7b633175305df2  ryoku-desktop-hyprland-1.2.1.0-2-aarch64.pkg.tar.xz
+5f9480137a47889b44c488e7131ea70dda3ce71980b7b29b1bf35ffceb237d19  ryoku-desktop-1.2.1.0-6-aarch64.pkg.tar.xz
+2c1d6ce177476271aa5e63e843717ed80fb0df0eb19e4e719c8edd84b58890d8  ryoku-desktop-hyprland-1.2.1.0-3-aarch64.pkg.tar.xz
 fa203562b651fdd25a77516b4461475d0065ffa0bef9d6671264993600c894b6  ryoku-dictation-2.1.0-1-aarch64.pkg.tar.xz
 8003669c9ea9ea88a5c57f65383d27f3566faaa39a22dc785271a6be27639728  ryoku-hub-1.2.1.0-1-aarch64.pkg.tar.xz
 87a58881238a12aa520220b1ba631d11e1a6188d4997b690369142386369ee65  ryoku-hyprdrive-1.2.1.0-1-aarch64.pkg.tar.zst
@@ -24,7 +24,7 @@ c61788e9968e74e6ee0a796f0addc92b5f17f168587b2f480e3be04b35f6e72c  ryoku-keyring-
 3a694fe710b8bda8389db817bf309f34561362931b80b076d5ffa42bb47db18d  ryoku-keysounds-profiles-1.2.1.0-1-aarch64.pkg.tar.zst
 1fa85bb699fc32f4d4797bdc0d6f4a77ca0c7ec1ea3922576064059248fe1030  ryoku-oh-my-zsh-1.2.1.0.r8547.g5c8db9c-1-any.pkg.tar.zst
 cd5c52afd1199b2739efce861d5e8a66d460a8b599c392324019cdbca3829094  ryoku-palette-bridge-1.2.1.0-1-aarch64.pkg.tar.zst
-d59e1318a0ad3b13d265e6780454a05aa6bbbb486a1c380731b06a6029b0b8b4  ryoku-shell-1.2.1.0-1-aarch64.pkg.tar.xz
+c0d3ad4fbc18ec3dd34208c579c4b1ff01bcf9d483ef16a66796be86f92e6649  ryoku-shell-1.2.1.0-2-aarch64.pkg.tar.xz
 5e4f1ee7e2b2516a393e7c1d8bf26ac2ec9653c649f0976ab8e0c87a8a82956e  ryoku-shell-install
 8b879f97fdda426f38d97c6de61ef14cc59e8ec06c337fd88e0746641a57344a  ryomanager-0.6.31-1-aarch64.pkg.tar.xz
 417a706ef41aa4c50e6d467891dbd39960142c804b13756c05a75d30b6c67207  ryoport-2.2.3-1-aarch64.pkg.tar.zst

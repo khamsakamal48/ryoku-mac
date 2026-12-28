@@ -1,0 +1,250 @@
+diff --git a/release/packages/ryoku-desktop-hyprland/PKGBUILD b/release/packages/ryoku-desktop-hyprland/PKGBUILD
+index a213cbe..c9667c3 100644
+--- a/release/packages/ryoku-desktop-hyprland/PKGBUILD
++++ b/release/packages/ryoku-desktop-hyprland/PKGBUILD
+@@ -12,7 +12,7 @@
+ # checkout, so the repo root is three levels up.
+ pkgname=ryoku-desktop-hyprland
+ pkgver=${RYOKU_PKGVER:-0.1.0}
+-pkgrel=2
++pkgrel=3
+ epoch=1
+ pkgdesc="Ryoku desktop: the Hyprland compositor, plugins, portal, and the ryoku-wm-hyprland provider"
+ # package() builds the Go provider, so the payload is arch-specific.
+diff --git a/release/packages/ryoku-desktop/PKGBUILD b/release/packages/ryoku-desktop/PKGBUILD
+index 2f84f1f..dff5e07 100644
+--- a/release/packages/ryoku-desktop/PKGBUILD
++++ b/release/packages/ryoku-desktop/PKGBUILD
+@@ -9,7 +9,7 @@
+ # this dir from a full checkout, so the repo root is three levels up.
+ pkgname=ryoku-desktop
+ pkgver=${RYOKU_PKGVER:-0.1.0}
+-pkgrel=5
++pkgrel=6
+ # the monorepo set carries epoch 1 so 1.0.9 upgrades the 1.1-1.11 testing builds
+ epoch=1
+ pkgdesc="Ryoku desktop: Quickshell configuration, helpers, and runtime (compositor-neutral base)"
+diff --git a/release/packages/ryoku-shell/PKGBUILD b/release/packages/ryoku-shell/PKGBUILD
+index 35c0d2b..f41c1e3 100644
+--- a/release/packages/ryoku-shell/PKGBUILD
++++ b/release/packages/ryoku-shell/PKGBUILD
+@@ -8,7 +8,7 @@
+ # three levels up. binary lands in $srcdir = source tree stays untouched.
+ pkgname=ryoku-shell
+ pkgver=${RYOKU_PKGVER:-0.1.0}
+-pkgrel=1
++pkgrel=2
+ epoch=1
+ pkgdesc="Ryoku shell IPC daemon: supervises the Quickshell desktop"
+ arch=('x86_64')
+diff --git a/ryoku/hyprland/scripts/ryoku-monitor b/ryoku/hyprland/scripts/ryoku-monitor
+index fe08368..9b6db8c 100755
+--- a/ryoku/hyprland/scripts/ryoku-monitor
++++ b/ryoku/hyprland/scripts/ryoku-monitor
+@@ -82,6 +82,13 @@ jq_scale_lib='
+     | if length == 0 then [1] else . end;
+ '
+ 
++# Apple Silicon panels also advertise modes above their native size, which the
++# display controller shrinks to fit. Their preferred mode is the native one.
++# shellcheck disable=SC2016  # jq program, not shell
++jq_apple_lib='
++  def apple_panel: (.name | startswith("eDP-")) and ((.make // "") | startswith("Apple"));
++'
++
+ # jq prelude for hardware identity, shared by every layout-matching path. mon_id
+ # keys a monitor by make|model|serial when the EDID carries any of them, and
+ # falls back to the connector name for a display that reports nothing at all (a
+@@ -228,7 +235,7 @@ is_vm_guest() {
+ dpi_specs() {
+   local vm=false
+   if is_vm_guest; then vm=true; fi
+-  jq -r --argjson vm "$vm" "$jq_scale_lib"'
++  jq -r --argjson vm "$vm" "$jq_scale_lib$jq_apple_lib"'
+     def dpiscale($name; $w; $h; $pw):
+       ( if $vm or ($name | startswith("Virtual-")) or (($pw // 0) <= 0) then 1.0
+         else ($w * 25.4 / $pw) as $d
+@@ -241,7 +248,9 @@ dpi_specs() {
+         end ) as $target
+       | snap($w; $h; $target);
+     .[] | select(.disabled | not)
+-    | "\(.name)|\(.width)x\(.height)@\(.refreshRate | round)|\(.x)x\(.y)|\(dpiscale(.name; .width; .height; .physicalWidth))|\(.scale)"
++    | (if apple_panel then ["preferred", snap(.width; .height; 2.0)]
++       else ["\(.width)x\(.height)@\(.refreshRate | round)", dpiscale(.name; .width; .height; .physicalWidth)] end) as [$mode, $scale]
++    | "\(.name)|\($mode)|\(.x)x\(.y)|\($scale)|\(.scale)"
+   '
+ }
+ 
+@@ -284,12 +293,12 @@ write_monitors_conf() {
+     printf '%s\n' "-- overrides in ~/.config/hypr/monitors_user.lua (see monitors_user.lua.example),"
+     printf '%s\n' "-- which is loaded after this file, wins, and is never rewritten."
+     printf '\n'
+-    monitors_json | jq -r --argjson pinned "$pinned_json" "$jq_hdr_lib"'
++    monitors_json | jq -r --argjson pinned "$pinned_json" "$jq_hdr_lib$jq_apple_lib"'
+       .[] | select(.name as $n | ($pinned | index($n)) == null) |
+       if .disabled then
+         "hl.monitor({ output = \(.name|@json), disabled = true })"
+       else
+-        "hl.monitor({ output = \(.name|@json), mode = \"" + (if (.mirrorOf // "none") != "none" then "\(.width)x\(.height)@\(.refreshRate | round)" else "highrr" end) + "\", position = \"\(.x)x\(.y)\", scale = \(.scale)"
++        "hl.monitor({ output = \(.name|@json), mode = \"" + (if (.mirrorOf // "none") != "none" then "\(.width)x\(.height)@\(.refreshRate | round)" elif apple_panel then "preferred" else "highrr" end) + "\", position = \"\(.x)x\(.y)\", scale = \(.scale)"
+         + (if .transform != 0 then ", transform = \(.transform)" else "" end)
+         + (if .vrr then ", vrr = 1" else "" end)
+         + (if (.mirrorOf // "none") != "none" then ", mirror = \(.mirrorOf|@json)" else "" end)
+@@ -374,7 +383,7 @@ intended_modes_json() {
+ # it and the live mode differs. disabled / mirrored / monitors_user-pinned
+ # outputs skipped. $1 = intent obj, $2 = pinned-name array; monitor JSON on stdin.
+ drift_specs() {
+-  jq -r --argjson intent "$1" --argjson pinned "$2" '
++  jq -r --argjson intent "$1" --argjson pinned "$2" "$jq_apple_lib"'
+     .[]
+     | . as $m
+     | select((.disabled | not) and ((.mirrorOf // "none") == "none"))
+@@ -387,7 +396,7 @@ drift_specs() {
+     | ($am | map(select(.px == $maxpx) | .r) | max // 0) as $maxrr
+     | (.width * .height) as $curpx
+     | if ($want == "highrr" or $want == "preferred") then
+-        (if ($maxpx > $curpx) or (($maxrr - .refreshRate) > 1)
++        (if apple_panel then empty elif ($maxpx > $curpx) or (($maxrr - .refreshRate) > 1)
+          then "\(.name)\t\($want)" else empty end)
+       else
+         ($want | [capture("(?<w>[0-9]+)x(?<h>[0-9]+)")?] | .[0]) as $t
+diff --git a/ryoku/lockscreen/sddm/ryoku-greeter b/ryoku/lockscreen/sddm/ryoku-greeter
+index cbcbd48..6c22dfb 100755
+--- a/ryoku/lockscreen/sddm/ryoku-greeter
++++ b/ryoku/lockscreen/sddm/ryoku-greeter
+@@ -45,6 +45,13 @@ card_has_render() {
+   for node in "$card/device/drm"/renderD*; do
+     [ -e "$node" ] && return 0
+   done
++  # Apple Silicon: the panel and the GPU are separate devices, and Mesa renders
++  # for the display card on the GPU's render node.
++  if grep -qx 'DRIVER=apple-drm' "$card/device/uevent" 2>/dev/null; then
++    for node in "$drm_root"/renderD*; do
++      [ -e "$node" ] && return 0
++    done
++  fi
+   return 1
+ }
+ 
+diff --git a/ryoku/shell/scripts/ryoku-cmd-record b/ryoku/shell/scripts/ryoku-cmd-record
+index c07ed0b..0020480 100755
+--- a/ryoku/shell/scripts/ryoku-cmd-record
++++ b/ryoku/shell/scripts/ryoku-cmd-record
+@@ -54,6 +54,14 @@ codec_is_listed() {
+   return 1
+ }
+ 
++# GSR lists portal as its only capture when it cannot read the screen itself, as
++# on Apple Silicon, where the GPU has no display attached.
++only_portal_capture() {
++  local options
++  options="$(gpu-screen-recorder --info 2>/dev/null | sed -n '/^section=capture_options$/,/^section=/{/^section=/!p;}')"
++  [[ $options == portal ]]
++}
++
+ # Settle on a codec this machine can encode before GSR starts: the requested one,
+ # then another hardware codec (mp4 and mkv hold H.264, HEVC and AV1; VP8 and VP9
+ # need webm), then H.264 on the CPU. GSR's own fallback never leaves H.264, which
+@@ -463,6 +471,13 @@ run_capture() {
+   # `wait` under errexit must not take the script down on GSR's own exit code.
+   local status=0
+   wait "$pid" || status=$?
++  # GSR exits 60 when the portal's picker is cancelled, but also when the picker
++  # crashes, so say something either way.
++  if [[ $status == 60 && ! -s $OUTPUT_PATH ]]; then
++    notify "Nothing was recorded" "The screen picker was closed, or could not open."
++    RESULT_CANCELLED=true
++    return 0
++  fi
+   # No file means nothing was recorded, whenever GSR stopped: say why.
+   if [[ ! -s $OUTPUT_PATH ]]; then
+     report_failure
+@@ -571,7 +586,11 @@ start_recording() {
+   # (fallback), or a region in layout (logical) coordinates, the space slurp and
+   # the shell's selectors report; GSR maps it onto the output's physical pixels.
+   local -a target=()
+-  case "$MODE" in
++  local capture="$MODE"
++  # The portal's own picker then asks for the screen, window or region.
++  only_portal_capture && capture=portal
++  case "$capture" in
++  portal) target=(-w portal) ;;
+   region)
+     local geom="$REGION_GEOM"
+     if [[ -z $geom ]]; then
+diff --git a/tests/monitor-persist.sh b/tests/monitor-persist.sh
+index 26de2cf..3655185 100755
+--- a/tests/monitor-persist.sh
++++ b/tests/monitor-persist.sh
+@@ -310,6 +310,18 @@ jq '.[2].mirrorOf = "9"' "$tmp/mirror-id.json" >"$tmp/mirror-stale.json"
+ [[ $(RYOKU_MONITOR_JSON="$tmp/mirror-stale.json" "$mon" list | jq -r '.[2].mirror') == 9 ]] ||
+   fail "a mirror ID no listed output holds was guessed onto another output"
+ 
++# An Apple Silicon panel advertises modes above its native size. Its first login
++# takes the preferred (native) mode at 2x, and settle does not raise it.
++rm -f "$RYOKU_MONITORS_APPLIED"
++cat >"$tmp/apple.json" <<'JSON'
++[
++  {"name":"eDP-1","make":"Apple Computer Inc","model":"Apple Panel","serial":"1","width":3456,"height":2234,"refreshRate":120.0,"x":0,"y":0,"scale":2.0,"transform":0,"vrr":true,"disabled":false,"focused":true,"mirrorOf":"none","physicalWidth":346,"physicalHeight":223,"availableModes":["3456x2234@120.00Hz","4608x2980@120.00Hz"],"colorManagementPreset":"srgb","sdrBrightness":1.0}
++]
++JSON
++login apple.json
++has "$conf" 'output = "eDP-1", mode = "preferred", position = "0x0", scale = 2' "an Apple panel was not kept at its native mode"
++RYOKU_MONITOR_JSON="$tmp/apple.json" "$mon" settle --check || fail "settle wanted to raise an Apple panel above its native mode"
++
+ # Atomic updates follow a user-owned symlink instead of replacing it, and keep
+ # the target's mode.
+ backing="$tmp/user-monitors.lua"
+diff --git a/tests/screen-recorder.sh b/tests/screen-recorder.sh
+index 9957db8..444a5d1 100755
+--- a/tests/screen-recorder.sh
++++ b/tests/screen-recorder.sh
+@@ -52,6 +52,7 @@ if [[ ${1:-} == --info ]]; then
+   exit "${GSR_INFO_RC:-0}"
+ fi
+ printf '%s\n' "$*" >"$GSR_ARGV"
++[[ $GSR_MODE == cancel ]] && exit 60
+ if [[ $GSR_MODE == fail ]]; then
+   printf '%s\n' "$GSR_STDERR" >&2
+   exit 1
+@@ -303,6 +304,19 @@ info_with h264
+ record --region --geometry 1440x900+0+-900
+ has_args "-w 1440x900+0+-900" || fail "region on a negative offset was refused: $(argv)"
+ 
++# 8d. With only portal capture (Apple Silicon) every target goes to the portal's
++# picker, and cancelling it is not a failure.
++printf 'section=video_codecs\nh264_software\nsection=capture_options\nportal\n' >"$tmp/info"
++for target in --fullscreen "--monitor eDP-1" --region; do
++  # shellcheck disable=SC2086
++  record $target
++  has_args "-w portal" || fail "$target did not use the portal: $(argv)"
++done
++GSR_MODE=cancel record --fullscreen
++has_fields "$(result_now)" '"ok":false' '"reason":""' '"cancelled":true' \
++  || fail "a cancelled portal picker did not end as cancelled: $(result_now)"
++notified "Nothing was recorded" || fail "a portal picker that gave no screen said nothing"
++
+ # 9. GSR dies after an NVIDIA update that has not been restarted into: the
+ # loaded module is older than the installed libraries. Say restart, and journal it.
+ llvmpipe="gsr error: your opengl environment is not properly setup. It's using llvmpipe (software rendering) for opengl instead of your graphics card."
+diff --git a/tests/sddm-greeter-card.sh b/tests/sddm-greeter-card.sh
+index 2e97f6e..5c69727 100755
+--- a/tests/sddm-greeter-card.sh
++++ b/tests/sddm-greeter-card.sh
+@@ -180,6 +180,16 @@ add_card 0 none 1
+ add_connector 0 Virtual-1 connected
+ run_case 'bochs VM' card0 Virtual-1 1
+ 
++# Apple Silicon: the panel's card has no render node of its own, but Mesa renders
++# for it on the separate GPU, so it must not fall back to software.
++reset_fixture
++add_card 0 renderD128
++add_card 1 none
++printf 'DRIVER=apple-drm\n' >"$tmp/drm/card1/device/uevent"
++add_connector 1 eDP-1 connected
++mkdir -p "$tmp/drm/renderD128"
++run_case 'Apple Silicon panel' card1 eDP-1
++
+ # A desktop must follow the render GPU that actually has the connected output.
+ reset_fixture
+ add_card 0 renderD128 1 0x8086

@@ -38,6 +38,9 @@ You need about 25 GB free on Linux. The install downloads roughly 2.5 GB.
 - Ryoku updates come from new releases of this repo: `git pull`, then `./install.sh`. System updates come from `sudo pacman -Syu`.
 - Aurora owns the boot loader and kernel. The installer does not touch them.
 - **Three Hyprland plugins do not work on ARM:** `hyprdrive`, `hyprglass` and `dynamic-cursors`. They need function hooks, which Hyprland only supports on x86_64. Leave them off in Ryoku Settings. The others do not use hooks.
+- **Leave the `imgborders` plugin off too.** Hyprland crashed inside it on an M2 Pro when a window opened, which ends the session. The cause is not known yet.
+- **The notch:** `aurora-control notch off` keeps the whole desktop below it, and lasts across restarts. Then pick the panel's native size in Ryoku Settings > Displays (3456x2160 on a 16-inch M2 Pro) and log out once. Larger sizes in that list are shrunk to fit, so everything looks smaller.
+- **Screen recording** asks which screen, window or region to record each time, and encodes on the CPU.
 - After a big Hyprland update, plugins stay off until this repo is rebuilt for it.
 - `Hyprland --verify-config` crashes with Ryoku's config. That is a Hyprland 0.57.2 bug with timers, on every processor.
 - Left out: `mangohud` and `edk2-ovmf` (no ARM package) and `broadcom-bt-firmware` (for hardware Macs do not have).
