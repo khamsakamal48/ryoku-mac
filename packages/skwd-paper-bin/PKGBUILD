@@ -16,9 +16,7 @@ provides=('skwd-paper')
 conflicts=('skwd-paper')
 options=('!debug' '!lto')
 
-# SKWD_BIN: folder with binaries already cross-built by scripts/build-skwd.sh (optional).
 build() {
-  [ -z "${SKWD_BIN:-}" ] || return 0
   cd "${SKWD_SRC:?}"
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
   cargo build --frozen --release --manifest-path skwd-paper/Cargo.toml \
@@ -26,7 +24,7 @@ build() {
 }
 
 package() {
-  local t="${SKWD_BIN:-${CARGO_TARGET_DIR:-$srcdir/target}/release}" l="$pkgdir/usr/share/licenses/skwd-paper"
+  local t="${CARGO_TARGET_DIR:-$srcdir/target}/release" l="$pkgdir/usr/share/licenses/skwd-paper"
   install -Dm755 "$t/skwd-paper" "$pkgdir/usr/bin/skwd-paper-v2"
   install -Dm755 -t "$pkgdir/usr/bin" "$t/skwd-wall-still" "$t/skwd-wall-vk"
   cd "$SKWD_SRC"

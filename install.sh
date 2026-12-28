@@ -11,9 +11,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=khamsakamal48/ryoku-mac
-. "$HERE/versions.env"
-BASE=${RYOKU_MAC_RELEASE_URL:-https://github.com/$REPO/releases/download/$RELEASE}
-POOL=/var/lib/ryoku-mac/repo
+BASE=${RYOKU_MAC_RELEASE_URL:-https://github.com/$REPO/releases/latest/download}
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/ryoku-mac
 DRY=0; YES=0
 for a in "$@"; do case $a in
@@ -35,32 +33,34 @@ free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
 ((free >= 25)) || die "need 25 GB free on /, found ${free} GB"
 
 # --- 1. packages ------------------------------------------------------------
-step "Downloading the ARM packages ($RELEASE)"
-sudo pacman -Syu --needed --noconfirm git curl
+step "ARM package source"
+sudo pacman -Syu --needed --noconfirm git curl jq
 # Ryoku asks for the stock xorg-xwayland and iwd. Aurora ships its own builds, and its
 # minimal image has neither, so install Aurora's first; the stock ones are then skipped.
 for p in xorg-xwayland-aurora iwd-aurora; do
     if pacman -Si "aurora/$p" >/dev/null 2>&1; then sudo pacman -S --needed --noconfirm "aurora/$p"; fi
 done
-mkdir -p "$CACHE/pkgs"; cd "$CACHE/pkgs"
-# Fetch only what is missing or changed.
-while read -r sum file; do
-    echo "$sum  $file" | sha256sum --status -c 2>/dev/null || echo "$file"
-done < "$HERE/SHA256SUMS" | xargs -r -P 4 -I{} curl -fsSL --retry 3 -o {} "$BASE/{}"
-# The checksums come from this git checkout, so a changed download is refused.
-sha256sum --quiet -c "$HERE/SHA256SUMS" || die "a download does not match its checksum; re-run to retry"
-
-step "Local package source"
-sudo install -d -m755 "$POOL"
-sudo find "$POOL" -maxdepth 1 -type f -name '*.pkg.tar.*' -delete   # drop packages from an older release
-awk '{print $2}' "$HERE/SHA256SUMS" | grep '\.pkg\.tar\.' | xargs -I{} sudo install -m644 {} "$POOL/"
-(cd "$POOL" && sudo rm -f ryoku.db* ryoku.files* && sudo repo-add -q ryoku.db.tar.gz ./*.pkg.tar.*[!g])
-if ! grep -q '^\[ryoku\]' /etc/pacman.conf; then
-    sudo cp /etc/pacman.conf /etc/pacman.conf.before-ryoku
-    printf '\n# Ryoku for ARM, checked against the checksums in the ryoku-mac repo\n[ryoku]\nSigLevel = Optional TrustAll\nServer = file://%s\n' "$POOL" \
-        | sudo tee -a /etc/pacman.conf >/dev/null
-fi
+# The packages are built and signed by this repo's GitHub workflow. Trusting its key here is
+# what lets "Update Ryoku" install new builds later.
+FPR=$(gpg --show-keys --with-colons "$HERE/ryoku-mac.gpg" | awk -F: '$1=="fpr"{print $10; exit}')
+[[ $FPR ]] || die "cannot read $HERE/ryoku-mac.gpg"
+sudo pacman-key --add "$HERE/ryoku-mac.gpg"
+sudo pacman-key --lsign-key "$FPR"
+[[ -e /etc/pacman.conf.before-ryoku ]] || sudo cp /etc/pacman.conf /etc/pacman.conf.before-ryoku
+# Written even if [ryoku] exists: earlier versions of this installer used an unsigned local folder.
+new=$(awk '/^\[/{skip = $0 == "[ryoku]"} !skip && !/^# Ryoku for ARM/' /etc/pacman.conf)
+printf '%s\n\n# Ryoku for ARM, built and signed by github.com/%s\n[ryoku]\nSigLevel = Required\nServer = %s\n' "$new" "$REPO" "$BASE" \
+    | sudo tee /etc/pacman.conf.ryoku-new >/dev/null
+sudo chmod 644 /etc/pacman.conf.ryoku-new
+sudo mv /etc/pacman.conf.ryoku-new /etc/pacman.conf
 sudo pacman -Sy
+
+mkdir -p "$CACHE/pkgs"; cd "$CACHE/pkgs"
+for f in release.json ryoku-shell-install; do
+    curl -fsSL --retry 3 --remote-name-all "$BASE/$f" "$BASE/$f.sig" || die "cannot download $f"
+    pacman-key --verify "$f.sig" "$f" >/dev/null 2>&1 || die "$f is not signed by this repo's key; re-run to retry"
+done
+RYOKU_TAG=$(jq -r .release release.json) RYOKU_COMMIT=$(jq -r .commit release.json)
 
 # --- 2. Ryoku source at the pinned release, with the ARM patches ------------------
 step "Ryoku $RYOKU_TAG source"

@@ -1,0 +1,170 @@
+name: Build Ryoku for ARM
+
+# Builds each new stable Ryoku release (and rebuilds when Hyprland or a companion app changes),
+# signs it, test-installs it, and only then makes it the latest release: the one "Update Ryoku" uses.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if nothing changed upstream (after changing patches or scripts)
+        type: boolean
+        default: true
+
+concurrency: build
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.c.outputs.build }}
+      tag: ${{ steps.c.outputs.tag }}
+      number: ${{ steps.c.outputs.number }}
+      inputs: ${{ steps.c.outputs.inputs }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          latest() { gh api "repos/Ryoku-dev/$1/releases/latest" -q .tag_name; }
+          tag=$(latest ryoku)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::unexpected release $tag"; exit 1; }
+          curl -fsSL --retry 5 --retry-all-errors http://mirror.archlinuxarm.org/aarch64/extra/extra.db -o extra.db
+          hypr=$(tar tf extra.db | sed -nE 's#^hyprland-([0-9][^/]*)/$#\1#p')
+          [[ $hypr ]] || { echo "::error::no Hyprland in Arch Linux ARM"; exit 1; }
+          inputs="ryoku $tag, hyprland $hypr, ryotunes $(latest ryotunes), ryoport $(latest ryoport), ryomanager $(latest ryomanager)"
+          old=$(gh release download -R "$GITHUB_REPOSITORY" -p release.json -O - 2>/dev/null | jq -r .inputs || true)
+          # One counter across all releases, so a new build always has the higher package number.
+          n=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" -q '.[].tag_name' | sed -nE 's/.*-arm\.([0-9]+)$/\1/p' | sort -n | tail -1)
+          build=false; [[ $FORCE != true && $inputs == "$old" ]] || build=true
+          echo "published: ${old:-none}"; echo "upstream:  $inputs"; echo "build: $build"
+          { echo "build=$build"; echo "tag=$tag"; echo "number=$((${n:-0} + 1))"; echo "inputs=$inputs"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      NUMBER: ${{ needs.check.outputs.number }}
+      INPUTS: ${{ needs.check.outputs.inputs }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ci-container.sh build
+      - name: Prepare sources
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker exec -e GITHUB_TOKEN build /repo/scripts/ci-build.sh prepare "$TAG" "$NUMBER"
+      - name: Build packages
+        run: docker exec build bash -c 'set -o pipefail; /repo/scripts/ci-build.sh list | xargs -P 2 -n 1 /repo/scripts/ci-build.sh build /build/out'
+      - name: Test the patched source
+        run: docker exec build /repo/scripts/ci-build.sh finish /build/out "$INPUTS"
+      # One tar file, because artifacts cannot hold file names with ':'.
+      - run: docker exec build tar cf /ci/packages.tar -C /build/out .
+      - name: Keep the build logs
+        if: always()
+        run: docker exec build tar czf /ci/logs.tar.gz -C /build logs || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: ci/logs.tar.gz
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: ci/packages.tar
+          compression-level: 0
+          retention-days: 3
+
+  # Apart from the build, so third-party build code never runs next to the signing key.
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ci-container.sh sign
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: ci
+      - name: Sign and index
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          docker exec -e SIGNING_KEY sign bash -c '
+            set -euo pipefail
+            [[ $SIGNING_KEY ]] || { echo "the SIGNING_KEY secret is not set"; exit 1; }
+            gpg --batch -q --import <<<"$SIGNING_KEY"
+            key=$(gpg --show-keys --with-colons /repo/ryoku-mac.gpg | awk -F: "\$1==\"fpr\"{print \$10; exit}")
+            mkdir /in; tar xf /ci/packages.tar -C /in; rm /ci/packages.tar
+            /repo/scripts/ci-release.sh /in /ci/release "$key"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: ci/release
+          compression-level: 0
+          retention-days: 3
+
+  test:
+    needs: sign
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ci-container.sh test
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: ci/release
+      - run: docker exec test /repo/scripts/test-install.sh /ci/release
+
+  publish:
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.check.outputs.tag }}-arm.${{ needs.check.outputs.number }}
+          INPUTS: ${{ needs.check.outputs.inputs }}
+        run: |
+          set -euo pipefail
+          notes="Built, signed and test-installed automatically from: $INPUTS.
+
+          Nothing here has been tried on a real Mac's screen, login, sound or sleep."
+          # A draft until every file is up, so the Update button never sees half a release.
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Ryoku ${TAG%-arm.*} for ARM, build ${TAG##*.}" --notes "$notes"
+          gh release upload "$TAG" release/*
+          gh release edit "$TAG" --draft=false --latest
+
+  report:
+    needs: [check, build, sign, test, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUTS: ${{ needs.check.outputs.inputs }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="ARM build failed"
+          body="Nothing was published, so installed Macs stay on the working version. Building: ${INPUTS:-unknown}. Log: $RUN"
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[0].number // empty')
+          if [[ $n ]]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi

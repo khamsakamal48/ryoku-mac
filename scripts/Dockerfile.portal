@@ -1,2 +1,0 @@
-FROM ryoku-arm-full
-RUN pacman -S --noconfirm --needed hyprwayland-scanner hyprland-protocols wayland-protocols hyprtoolkit sdbus-cpp hyprlang hyprutils xdg-desktop-portal pipewire libdrm

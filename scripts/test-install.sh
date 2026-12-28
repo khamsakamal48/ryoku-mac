@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
-# test-install.sh <dist-dir> <log-dir>: run ./install.sh for real in the Aurora Minimal stand-in,
-# then check the result. No systemd runs here (SYSTEMD_OFFLINE: units are enabled, not started) and
-# the build machine's graphics hardware is hidden. Cannot cover graphics, sound, sleep, Wi-Fi or booting.
+# test-install.sh <release-dir>: as root in a fresh Arch Linux ARM container, install that release with ./install.sh
+# on top of Aurora's own packages. Cannot cover graphics, sound, sleep, Wi-Fi or booting.
 set -u
-HERE=$(cd "$(dirname "$0")/.." && pwd); D=$1; L=$2; N=ryoku-mac-test-run
-docker rm -f $N >/dev/null 2>&1
-docker run -d --name $N --platform linux/arm64 --cpus 6 --memory 4g --tmpfs /run:exec \
-  --tmpfs /sys/class/drm --tmpfs /sys/bus/pci -e SYSTEMD_OFFLINE=1 \
-  -v ryoku-mac-pkgcache:/var/cache/pacman/pkg -v "$HERE:/repo:ro" -v "$D:/release:ro" ryoku-mac-test sleep infinity >/dev/null || exit 1
-# sudo cannot raise privileges under qemu-user; use a native stand-in, in this container only
-T=$(mktemp -d); gcc -O1 -static -o "$T/sudo" "$HERE/scripts/test-sudo.c" && docker cp -q "$T/sudo" $N:/usr/local/bin/sudo || exit 1
-rm -r "$T"; docker exec $N sh -c 'chown 0:0 /usr/local/bin/sudo && chmod 4755 /usr/local/bin/sudo'
-docker exec $N mkdir -p /run/systemd/system /run/user/1000
-docker exec $N chown tester: /run/user/1000
-x() { docker exec -u tester -e HOME=/home/tester -e USER=tester -e LANG=en_US.UTF-8 -e XDG_RUNTIME_DIR=/run/user/1000 -w /home/tester $N "$@"; }
-s=$(date +%s); fail=0
-x bash -c 'cp -r /repo ryoku-mac && cd ryoku-mac && RYOKU_MAC_RELEASE_URL=file:///release ./install.sh --yes' > "$L/install-test.log" 2>&1
-rc=$?; echo "install.sh rc=$rc $(( $(date +%s)-s ))s"; [ $rc = 0 ] || { fail=1; tail -25 "$L/install-test.log" | cut -c1-220; }
-c() { local n=$1; shift; if o=$(x bash -c "$*" 2>&1); then echo "PASS $n"; else echo "FAIL $n: $(echo "$o" | tail -4 | cut -c1-300)"; fail=1; fi; }
+HERE=$(cd "$(dirname "$0")/.." && pwd); D=$(cd "$1" && pwd)
+# Aurora's key and package source, as on a Mac
+AURORA=A33623FB30665BEFAA0FFB6DE35EC749219B20F7
+pacman-key --add "$HERE/scripts/aurora.gpg" && pacman-key --lsign-key $AURORA || exit 1
+grep -q '^\[aurora\]' /etc/pacman.conf || sed -i '0,/^\[core\]/s##[aurora]\nSigLevel = Required DatabaseRequired\nServer = https://aurorasilicon.org/alarm-aurora/testing/aarch64\n\n[core]#' /etc/pacman.conf
+pacman -Syu --noconfirm --needed base-devel git file || exit 1
+yes | pacman -S --needed mesa-aurora networkmanager-aurora upower-aurora alsa-utils-aurora || exit 1
+useradd -m tester; printf '%s\n' 'tester ALL=(ALL) NOPASSWD: ALL' 'Defaults env_keep += "SYSTEMD_OFFLINE"' > /etc/sudoers.d/tester
+mkdir -p /run/systemd/system; install -d -m700 -o tester /run/user/1000
+x() { runuser -u tester -- env -i HOME=/home/tester USER=tester LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin SYSTEMD_OFFLINE=1 XDG_RUNTIME_DIR=/run/user/1000 bash -c "cd; $1"; }
+s=$SECONDS; fail=0; log=/tmp/install-test.log
+x "cp -r '$HERE' ryoku-mac && cd ryoku-mac && RYOKU_MAC_RELEASE_URL='file://$D' ./install.sh --yes" > $log 2>&1
+rc=$?; echo "install.sh rc=$rc $((SECONDS - s))s"; [ $rc = 0 ] || { fail=1; tail -40 $log | cut -c1-220; }
+c() { local n=$1; shift; if o=$(x "$*" 2>&1); then echo "PASS $n"; else echo "FAIL $n: $(echo "$o" | tail -4 | cut -c1-300)"; fail=1; fi; }
 c "desktop packages installed"   'pacman -Q ryoku ryoku-desktop ryoku-desktop-hyprland ryoku-shell ryoku-hub hyprland quickshell ryomanager skwd-paper-bin'
 c "no broken dependencies"       'pacman -Dk'
 c "no Intel packages installed"  '! LC_ALL=C pacman -Qi | grep -E "^Architecture *: x86_64"'
@@ -29,5 +27,5 @@ c "Hyprland config parses"       'set -o pipefail; test -d ~/.config/hypr && tim
 c "Ryoku's own final check passed" 'grep -q "all checks passed" ~/.local/state/ryoku/shell-install.log'
 c "login session file present"   'ls /usr/share/wayland-sessions/ | grep -i -E "ryoku|hypr"'
 c "Developer toolchain option installs" 'sudo pacman -S --needed --noconfirm go nodejs npm python python-pip python-pipx mise && mise --version && pacman -Dk'
-c "second run is safe"           'cd ryoku-mac && RYOKU_MAC_RELEASE_URL=file:///release ./install.sh --yes > /tmp/second.log 2>&1 || { tail -5 /tmp/second.log; false; }'
-echo "RESULT: $([ $fail = 0 ] && echo PASS || echo FAIL)   (container $N left for inspection)"; exit $fail
+c "second run is safe"           'cd ryoku-mac && RYOKU_MAC_RELEASE_URL=file://'"$D"' ./install.sh --yes > /tmp/second.log 2>&1 || { tail -5 /tmp/second.log; false; }'
+echo "RESULT: $([ $fail = 0 ] && echo PASS || echo FAIL)"; exit $fail
