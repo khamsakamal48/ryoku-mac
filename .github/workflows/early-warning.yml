@@ -1,0 +1,40 @@
+name: Check Ryoku's unreleased code
+
+# Tries the ARM changes on Ryoku's main branch, to hear about a clash before a release brings it.
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+  issues: write
+
+jobs:
+  patches:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The ARM changes do not fit Ryoku's next release
+    steps:
+      - uses: actions/checkout@v4
+      # GitHub stops schedules after 60 days without repo activity; enabling a workflow restarts that clock.
+      - run: gh workflow enable build.yml && gh workflow enable early-warning.yml
+      - run: git clone -q --depth 1 https://github.com/Ryoku-dev/ryoku.git "$RUNNER_TEMP/ryoku"
+      - name: Apply and compile
+        id: try
+        run: |
+          set -o pipefail
+          { scripts/patch-source.sh "$RUNNER_TEMP/ryoku" && cd "$RUNNER_TEMP/ryoku/ryoku/cli" && go test -run '^$' ./internal/updater ./internal/doctor; } 2>&1 | tee "$RUNNER_TEMP/log"
+      - if: failure() && steps.try.outcome == 'failure'
+        run: |
+          n=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number -q '.[0].number // empty')
+          [[ $n ]] || { echo "Ryoku's unreleased code clashes with the ARM changes. Fix this before its next release:"; echo; echo '```'; tail -20 "$RUNNER_TEMP/log"; echo '```'; } \
+            | gh issue create --title "$TITLE" --body-file -
+      - if: success()
+        run: |
+          gh issue list --state open --search "\"$TITLE\" in:title" --json number -q '.[].number' \
+            | xargs -r -I{} gh issue close {} --comment "The ARM changes fit again."

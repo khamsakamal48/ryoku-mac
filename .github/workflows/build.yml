@@ -2,9 +2,11 @@ name: Build Ryoku for ARM
 
 # Builds each new stable Ryoku release (and rebuilds when Hyprland or a companion app changes),
 # signs it, test-installs it, and only then makes it the latest release: the one "Update Ryoku" uses.
+# Versions that already failed are retried once a day, by the first schedule, not every three hours.
 on:
   schedule:
     - cron: '17 3 * * *'
+    - cron: '47 */3 * * *'
   workflow_dispatch:
     inputs:
       force:
@@ -19,6 +21,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
     outputs:
       build: ${{ steps.c.outputs.build }}
       tag: ${{ steps.c.outputs.tag }}
@@ -29,6 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
           latest() { gh api "repos/Ryoku-dev/$1/releases/latest" -q .tag_name; }
@@ -42,6 +48,10 @@ jobs:
           # One counter across all releases, so a new build always has the higher package number.
           n=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" -q '.[].tag_name' | sed -nE 's/.*-arm\.([0-9]+)$/\1/p' | sort -n | tail -1)
           build=false; [[ $FORCE != true && $inputs == "$old" ]] || build=true
+          if [[ $build == true && $SCHEDULE == '47 */3 * * *' ]]; then
+            failed=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search '"ARM build failed" in:title' --json body,comments -q '.[] | .body, .comments[].body')
+            [[ $failed != *"Building: $inputs."* ]] || { build=false; echo "these versions already failed; the daily run retries them"; }
+          fi
           echo "published: ${old:-none}"; echo "upstream:  $inputs"; echo "build: $build"
           { echo "build=$build"; echo "tag=$tag"; echo "number=$((${n:-0} + 1))"; echo "inputs=$inputs"; } >> "$GITHUB_OUTPUT"
 
@@ -130,6 +140,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -149,12 +160,15 @@ jobs:
           gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Ryoku ${TAG%-arm.*} for ARM, build ${TAG##*.}" --notes "$notes"
           gh release upload "$TAG" release/*
           gh release edit "$TAG" --draft=false --latest
+          gh issue list --state open --search '"ARM build failed" in:title' --json number -q '.[].number' \
+            | xargs -r -I{} gh issue close {} --comment "Fixed: $TAG is published." || true
 
   report:
     needs: [check, build, sign, test, publish]
     if: failure()
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       issues: write
     steps:
       - env:
@@ -165,6 +179,13 @@ jobs:
         run: |
           set -euo pipefail
           title="ARM build failed"
-          body="Nothing was published, so installed Macs stay on the working version. Building: ${INPUTS:-unknown}. Log: $RUN"
+          job=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" -q '[.jobs[] | select(.conclusion == "failure")][0].id // empty')
+          why=$(gh api "repos/$GH_REPO/actions/jobs/$job/logs" | sed -E 's/^[^ ]+ //' | grep -E '^(patch-source|ci-build|ci-release): |^FAIL ' | sed -E 's/ [0-9]+s$//' | sort -u | head -5 || true)
+          body="Nothing was published, so installed Macs stay on the working version. Building: ${INPUTS:-unknown}. Log: $RUN
+
+          Reason: ${why:-see the log}"
           n=$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[0].number // empty')
-          if [[ $n ]]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+          [[ $n ]] || { gh issue create --title "$title" --body "$body"; exit; }
+          # Say it once: comment again only for other versions or another reason.
+          seen=$(gh issue view "$n" --json body,comments -q '.body, .comments[].body')
+          [[ $seen == *"Building: ${INPUTS:-unknown}."* && $seen == *"$why"* ]] || gh issue comment "$n" --body "$body"

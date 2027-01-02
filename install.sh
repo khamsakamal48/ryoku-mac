@@ -71,7 +71,7 @@ if [[ $(git -C "$SRC" rev-parse HEAD 2>/dev/null) != "$RYOKU_COMMIT" ]]; then
 fi
 [[ $(git -C "$SRC" rev-parse HEAD) == "$RYOKU_COMMIT" ]] || die "unexpected Ryoku source version"
 git -C "$SRC" checkout -q -- .
-for p in "$HERE"/patches/*.patch; do git -C "$SRC" apply "$p"; done
+"$HERE/scripts/patch-source.sh" "$SRC"
 
 # --- 3. Ryoku's own installer --------------------------------------------------------
 step "Running Ryoku's installer"

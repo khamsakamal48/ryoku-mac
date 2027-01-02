@@ -58,7 +58,7 @@ prepare() {
   git -c advice.detachedHead=false clone -q --filter=blob:none --branch "$tag" https://github.com/Ryoku-dev/ryoku.git "$SRC"
   v=$(cd "$SRC" && ./bin/ryoku-release-version --pkgver)
   git -C "$SRC" rev-parse HEAD > commit
-  for p in "$HERE"/patches/*.patch; do git -C "$SRC" apply "$p" || die "$(basename "$p") no longer fits $tag"; done
+  "$HERE/scripts/patch-source.sh" "$SRC" || die "the ARM changes no longer fit Ryoku $tag"
 
   # The wallpaper renderer: upstream repacks an x86 binary, so its ARM recipe replaces theirs, at their version.
   p=$(sed -n 's/^pkgver=//p' "$RECIPES/skwd-paper-bin/PKGBUILD"); d=v${p/_/-}

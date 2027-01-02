@@ -63,7 +63,7 @@ Change the server back to get updates again.
 
 ## How the packages are made
 
-`.github/workflows/build.yml` checks daily for a new stable Ryoku release, Hyprland build or companion app. It then builds everything on GitHub's ARM machines (`scripts/ci-build.sh`), with the changes in `patches/` and `packages/`, signs the packages (`scripts/ci-release.sh`), installs them in a clean container with Aurora's packages (`scripts/test-install.sh`), and publishes. A failure opens an issue instead. That test cannot cover graphics, login, sound, sleep or Wi-Fi.
+`.github/workflows/build.yml` checks every three hours for a new stable Ryoku release, Hyprland build or companion app. It then builds everything on GitHub's ARM machines (`scripts/ci-build.sh`), with the changes in `patches/` and `packages/`, signs the packages (`scripts/ci-release.sh`), installs them in a clean container with Aurora's packages (`scripts/test-install.sh`), and publishes. A failure opens an issue instead. `.github/workflows/early-warning.yml` tries those changes on Ryoku's unreleased code daily, and opens an issue if they stop fitting. The install test cannot cover graphics, login, sound, sleep or Wi-Fi.
 
 The packages are signed with the key in `ryoku-mac.gpg`; its private half exists only as this repo's `SIGNING_KEY` secret.
 
